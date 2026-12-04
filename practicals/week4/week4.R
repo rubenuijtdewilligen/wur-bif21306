@@ -84,8 +84,7 @@ tsne_emb = Rtsne(
   pca = TRUE,
   max_iter = 500,
   n_neighbours = 30,
-  min_dist=2,
-  metric=
+  min_dist = 2,
 )
 
 df_fashion_tsne <- data.frame(
@@ -232,7 +231,7 @@ df_fashion_umap <- data.frame(
   label_name = df_fashion_combined$label_name
 )
 
-custom_idx <- which(df_fashion_umap$label_name == "Custom")
+custom_idx <- which(df_fashion_umap$label_name == "Brakka")
 if (length(custom_idx) == 0) {
   custom_idx <- nrow(df_fashion_umap)
 }

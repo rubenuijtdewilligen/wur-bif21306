@@ -1,3 +1,5 @@
+library("tibble")
+
 ### Question a
 num <- 1000
 sds <- apply(nrmdata,1,sd)

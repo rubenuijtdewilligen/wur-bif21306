@@ -273,7 +273,7 @@ summary(pruned.tree_rps)
 
 Finally, we train a random forest classifier on the training set:
 
-```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "Class error ratesacross the number of trees in the democratic random forest"}
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "Class error ratesacross the number of trees in the republican random forest"}
 rf_rps <- randomForest(label ~ ., rps[train_rps,])
 preds_rf_rps <- predict(rf_rps, newdata = testing_rps, type="response")
 length(which(preds_rf_rps == testlab_rps)) / length(preds_rf_rps)
