@@ -18,7 +18,7 @@ We analysed 2465 records of US-counties from the Census Bureau, combined with th
 
 ```{r}
 # read the datafile
-theData <- read.table(file = '/Users/ruben/dev/bif21306-dav/data/raw/county_facts_and_primary_results.txt', header = TRUE)
+theData <- read.table(file = "../../data/raw/county_facts_and_primary_results.txt", header = TRUE)
 dim(theData)
 ```
 

@@ -23,7 +23,6 @@ header-includes:
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_knit$set(root.dir = '~/dev/bif21306-dav')
 knitr::opts_chunk$set(
   echo = TRUE,
   message = FALSE,
@@ -65,7 +64,7 @@ The data, the covers, are in a data frame where every row is an album cover and 
 A data point, row, is a data point with 512 dimensions (the features). These numbers are generated using CLIP, a large pre-trained vision transformer similar to a large language model. This is quite hard to group if done by a human, saying what is a close neighbour in 511 dimension is even harder. And to visualise a plot in 511 dimension might as well be impossible to grasp. However, for this we have PCA, t-SNE, and UMAP to visualise these groups and have a better way to show what image closely relate to each other.
 
 ```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
-df <- read.csv("data/raw/album_covers.csv.xz")
+df <- read.csv("../../data/raw/album_covers.csv.xz")
 
 genres <- c("Blues", "Classical", "Country", "DeathMetal", "DoomMetal",
             "DrumNBass", "Electronic", "Folk", "Grime", "HeavyMetal", "HipHop",

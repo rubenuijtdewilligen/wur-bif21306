@@ -23,7 +23,6 @@ header-includes:
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_knit$set(root.dir = '/Users/ruben/dev/bif21306-dav')
 knitr::opts_chunk$set(
   echo = TRUE,
   message = FALSE,
@@ -61,8 +60,8 @@ library(randomForest)
 ```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
 set.seed(123)
 
-rawdata <- read.table("data/raw/county_facts_and_primary_results.txt", sep=" ",
-                      header=TRUE, row.names=1)
+rawdata <- read.table("../../data/raw/county_facts_and_primary_results.txt",
+                      sep = " ", header = TRUE, row.names = 1)
 
 dem = rawdata[,1:51]
 dem$label = as.factor(ifelse(rawdata$Democrat_Bernie_Sanders_fracvotes > 0.5,

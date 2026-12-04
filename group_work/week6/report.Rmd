@@ -25,7 +25,6 @@ header-includes:
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_knit$set(root.dir = '/Users/ruben/dev/bif21306-dav')
 knitr::opts_chunk$set(
   echo = TRUE,
   message = FALSE,
@@ -47,8 +46,8 @@ knitr::opts_chunk$set(
 In this report, we analyze a dataset containing socio-economic indicators and 2016 US presidential primary election results across 2,465 US counties. We use two clustering methods to explore two main questions: (1) how counties group together based on their socio-economic variables and how scaling affects these clusters, and (2) how socio-economic variables relate to voter preferences for specific primary candidates.
 
 ```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
-data <- read.table('data/raw/county_facts_and_primary_results.txt', sep=" ",
-                   header=T, row.names = 1)
+data <- read.table("../../data/raw/county_facts_and_primary_results.txt",
+                   sep = " ", header = TRUE, row.names = 1)
 ```
 
 # Methods
