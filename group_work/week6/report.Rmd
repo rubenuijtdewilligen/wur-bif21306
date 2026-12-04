@@ -1,0 +1,186 @@
+---
+title: "Clustering US counties based on socio-economic variables"
+author:
+- Guus Medema (1584189)
+- Ruben Uijtdewilligen (1520660)
+date: "`r Sys.Date()`"
+output:
+  pdf_document:
+    toc: false
+    number_sections: false
+    highlight: arrow
+  word_document:
+    toc: false
+bibliography: references.bib
+reference-section-title: References
+fontsize: 11pt
+geometry:
+- top=0.9in
+- bottom=1in
+- left=0.9in
+- right=0.9in
+header-includes:
+- \usepackage{amsmath,amssymb,booktabs,graphicx,hyperref,setspace,mdframed,fancyvrb,float}
+- \usepackage[labelfont=bf,labelsep=colon]{caption}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_knit$set(root.dir = '/Users/ruben/dev/bif21306-dav')
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE,
+  fig.align = "center",
+  fig.pos = "H",
+  fig.width = 6,
+  fig.height = 4,
+  fancyvrb = list(
+    numbers = 'left',   # line numbers
+    numbersep = 5,      # space between number and code
+    xleftmargin = 3*12  # 3em indentation (approx 12pt per em)
+  )
+)
+```
+
+# Introduction
+
+In this report, we analyze a dataset containing socio-economic indicators and 2016 US presidential primary election results across 2,465 US counties. We use two clustering methods to explore two main questions: (1) how counties group together based on their socio-economic variables and how scaling affects these clusters, and (2) how socio-economic variables relate to voter preferences for specific primary candidates.
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
+data <- read.table('data/raw/county_facts_and_primary_results.txt', sep=" ",
+                   header=T, row.names = 1)
+```
+
+# Methods
+
+## Hierarchical clustering (only socio-economic variables)
+
+First, we will apply hierarchical clustering for clustering the counties based on only their socio-economic variables, with and without scaling the data. Because extreme outlier counties such as Los Angeles County form singleton clusters at low cluster numbers, we cut the dendrograms at k = 6 to obtain clusters with more than 1 county so that we can compare them using heatmaps.
+
+### Without scaling the data
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "Dendrogram for unscaled data"}
+distdata <- dist(data[, 1:51])
+hc.complete <- hclust(distdata)
+plot(hc.complete, cex = 0.1)
+```
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
+cut6 <- cutree(hc.complete, k = 6)
+table(cut6)
+```
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "Heatmap for cluster 2 of the unscaled data"}
+cluster2 <- data[which(cut6 == 2),]
+heatmap(as.matrix(cluster2[, 1:51]))
+```
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "Heatmap for cluster 6 of the unscaled data"}
+cluster6 <- data[which(cut6 == 6),]
+heatmap(as.matrix(cluster6[, 1:51]))
+```
+
+### With scaled data
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "Dendrogram for scaled data"}
+data_scaled <- scale(data[, 1:51], center = TRUE, scale = TRUE)
+distdata_scaled <- dist(data_scaled)
+hc.complete_scaled <- hclust(distdata_scaled)
+hc.complete_scaled
+plot(hc.complete_scaled, cex = 0.1)
+```
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
+cut6_scaled <- cutree(hc.complete_scaled, k = 6)
+table(cut6_scaled)
+```
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "Heatmap for cluster 1 of the scaled data"}
+cluster2_scaled <- data_scaled[which(cut6_scaled == 2), ]
+heatmap(cluster2_scaled, scale = "none")
+```
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "Heatmap for cluster 2 of the scaled data"}
+cluster5_scaled <- data_scaled[which(cut6_scaled == 5), ]
+heatmap(cluster5_scaled, scale = "none")
+```
+
+## Using both socio-economic variables and primary results
+
+Now, instead of only clustering based on the socio-economic variables of counties, we will cluster variable names and see what variables define the typical voter for a candidate.
+
+To do this, we have to first change the data. First, we remove the absolute votes columns, because that would give us population size parameters, which we already have in the socio-economic variables. We then remove the -1 entries that are in the dataset because Marco Rubio and Ben Carson suspended their campaigns after failing to win enough contests. Finally, we scale and transpose the data.
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
+data_withoutabsvotes <- data[, c(1:51, seq(53, 65, by = 2))]
+data_withoutabsvotes[data_withoutabsvotes == -1] <- NA
+data_withoutabsvotes_scaled <- na.omit(t(scale(data_withoutabsvotes)))
+```
+
+### K-means clustering
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
+km <- kmeans(data_withoutabsvotes_scaled, centers = 5, nstart = 25)
+```
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "Scatterplot of PC1 vs. PC2 with visible clusters"}
+pc <- prcomp(data_withoutabsvotes_scaled)
+plot(pc$x[, 1], pc$x[, 2], col = km$cluster + 1, pch = 19,
+     xlab = "PC1", ylab = "PC2", main = "K-means plot with 5 centers")
+
+```
+
+The clustering is done over 53 dimensions, you can't see that many dimensions no matter how hard you try. So a solution for that is needed. To plot the clusters in 2 dimensions and have some sort of relevant axis, a PCA is used. The two axis are the most explanatory axis, so the clusters are somewhat clustered. There is one cluster for example with the same PC2, and the rest of the clusters are somewhat together, because the are probably clustered based on the most explanatory variables.
+
+### Hierarchical clustering
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "Hierarchical clustering dendrogram"}
+hc <- hclust(dist(data_withoutabsvotes_scaled), method = "complete")
+plot(hc, cex = 0.6)
+```
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
+hc_cut <- cutree(hc, k = 5)
+```
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
+table(Kmeans = km$cluster, Hierarchical = hc_cut)
+```
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
+split(rownames(data_withoutabsvotes_scaled), km$cluster)
+```
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
+split(rownames(data_withoutabsvotes_scaled), hc_cut)
+```
+
+# Results and discussion
+
+## Only socio-economic variables
+
+When using hierarchical clustering for 6 clusters, we get a cluster that contains almost all counties, 3 clusters that contain 1 county and 2 clusters that contain very similar counties.
+
+The heatmaps for the unscaled data show that the clusters are almost only explained by population size, merchant wholesaler sales and retail sales. This happens because these have large absolute values. This means that the largest cities are already clustered together, but this is only based on population size and sales.
+
+After scaling the data, we get more distinct clusters. Cluster 2 contains 4 Hawaiian counties.This happens because there are a couple columns that are only high for those counties and for no others. These variables are: percentage of Hawaiian people and Hawaiian owned firms. Cluster 5 contains very large counties. The absolute largest countries have their own cluster. This cluster is based on population, number of firms and sales. These are all columns that are related to having large industries and large populations. For Clark, NV (where Las Vegas is located), the variable "Accommodation and food services sales" has a very high value.
+
+## Socio-economic variables and primary results
+
+Comparing K-means clustering and hierarchical clustering at k = 5 shows that both methods give the same main structural groups of variables, but there are also some differences. Both methods group total population and economic variables into one cluster. Using hierarchical clustering, some outlier variables, such as the percentage of native Hawaiians and the percentage of firms owned by native Hawaiians split off into small clusters of only a few variables. K-means minimzes the variance within clusters and distributes variables more evenly across the five clusters.
+
+The specific primary candidates are also in clusters. From this, we can see what socio-economic variables explain support for specific candidates: 
+
+- Hillary Clinton clusters together with minority population and minority business ownership variables, such as percentage of black people, percentage of black-owned firms and poverty rate.
+
+- From hierarchical clustering, Bernie Sanders clusters with the percentage of white people. From K-means clustering, he also clusters with the percentage of white people, but also with the percentage of people aged older than 65 and home ownership rate. Donald Trump also clusters with these variables (and with Bernie Sanders) from K-means clustering.
+
+- John Kasihch clusters with higher income and education variables and several demographic variables, while hierarchical clustering places him in the broad demographic cluster.
+
+# Conclusion
+
+This report shows (again) that scaling is important. When scaling is skipped, the clustering in almost entirely based on variables that have big absolute values, like the population and the sales values.
+
+However, when scaling is present the every variable is taking into account and the variable that are expected to be explanatory are responsible for the c;usters. This is especially the case for the Hawaiian counties with the Hawaiien variable (HOFIRMS and HAWAI).
+
+When the vote variables are added to the socio-economic variables, it shows relationships between the socio-economic variables and county vote preference for candidates. Some examples are the preference for Clinton where the couty is racially diverse and more poor.
