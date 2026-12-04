@@ -1,0 +1,301 @@
+---
+title: "Building classifiers to predict the winner of the primaries in 2016 using socio-economic indicators"
+author:
+- Guus Medema (1584189)
+- Ruben Uijtdewilligen (1520660)
+date: "`r Sys.Date()`"
+output:
+  pdf_document:
+    toc: false
+    number_sections: false
+    highlight: arrow
+bibliography: references.bib
+reference-section-title: References
+fontsize: 11pt
+geometry:
+- top=0.9in
+- bottom=1in
+- left=0.9in
+- right=0.9in
+header-includes:
+- \usepackage{amsmath,amssymb,booktabs,graphicx,hyperref,setspace,mdframed,fancyvrb,float}
+- \usepackage[labelfont=bf,labelsep=colon]{caption}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_knit$set(root.dir = '/Users/ruben/dev/bif21306-dav')
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE,
+  fig.align = "center",
+  fig.pos = "H",
+  fig.width = 6,
+  fig.height = 4,
+  fancyvrb = list(
+    numbers = 'left',   # line numbers
+    numbersep = 5,      # space between number and code
+    xleftmargin = 3*12  # 3em indentation (approx 12pt per em)
+  )
+)
+```
+
+```{r install, include=FALSE, message=FALSE, warning=FALSE}
+# Install required packages
+packages <- c("ggplot2", "chemometrics", "class", "tree", "randomForest")
+installed <- packages %in% rownames(installed.packages())
+if (any(!installed)) {
+  install.packages(packages[!installed])
+}
+
+# Load the required libraries
+library(ggplot2)
+library(chemometrics)
+library(class)
+library(tree)
+library(randomForest)
+```
+
+# Introduction
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
+set.seed(123)
+
+rawdata <- read.table("data/raw/county_facts_and_primary_results.txt", sep=" ",
+                      header=TRUE, row.names=1)
+
+dem = rawdata[,1:51]
+dem$label = as.factor(ifelse(rawdata$Democrat_Bernie_Sanders_fracvotes > 0.5,
+                             "B", "H"))
+
+rps = rawdata[,1:51]
+maxrps <- apply(rawdata[,c(57,59,61,63,65)], 1, max)
+rps$label = as.factor(ifelse(rawdata$Republican_Donald_Trump_fracvotes==maxrps,
+                             "T", "O"))
+```
+
+# Methods
+
+## k-nearest neighbour classification
+
+### Democrats
+
+First, we perform cross-validation to evaluate the classification error across different values of k.
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "CV error rates for different k's for democratic data"}
+ntrain_dem <- round(nrow(dem) * 0.75)
+train_dem <- sample(1:nrow(dem), ntrain_dem)
+res_dem <- knnEval(dem[,1:51], dem[,52], train_dem, kfold = 10,
+               knnvec = seq(1,25,1), legpos = "bottomright")
+```
+
+The optimal value for k is where the CV error is the lowest. This k is used to generate a confusion matrix:
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
+training_dem <- dem[train_dem,]
+testing_dem <- dem[-train_dem,]
+
+pred_knn_dem <- knn(training_dem[,1:51], testing_dem[,1:51], training_dem[,52], k=22)
+cm_dem <- table(testing_dem[, 52], pred_knn_dem)
+cm_dem
+```
+
+Then, we calculate the total accuracy and the accuracies specifically for Sanders or Clinton:
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
+length(which(pred_knn_dem == testing_dem[, 52])) / length(pred_knn_dem)
+diag(cm_dem) / rowSums(cm_dem)
+```
+
+Because Clinton won way more counties, her features have larger numeric ranges and the unscaled model almost always predicts Clinton. To fix this, we first normalize the data:
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
+ndem <- dem
+ndem[,1:51] <- scale(dem[,1:51])
+```
+
+We then repeat the CV plot for the scaled data:
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "CV error rates for different k's for normalized democratic data"}
+ntrain_ndem <- round(nrow(ndem)*0.75)
+train_ndem <- sample(1:nrow(ndem), ntrain_ndem)
+res_ndem <- knnEval(ndem[,1:51],ndem[,52],train_ndem,kfold=10,
+                   knnvec=seq(1,25,1),legpos="bottomright")
+```
+
+With the new optimal k, we generate another confusion matrix and calculate the accuracies:
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
+training_ndem <- ndem[train_ndem,]
+testing_ndem <- ndem[-train_ndem,]
+
+pred_knn_ndem <- knn(training_ndem[,1:51], testing_ndem[,1:51], training_ndem[,52], k=13)
+cm_ndem <- table(testing_ndem[, 52], pred_knn_ndem)
+cm_ndem
+
+length(which(pred_knn_ndem == testing_ndem[, 52])) / length(pred_knn_ndem)
+diag(cm_ndem) / rowSums(cm_ndem)
+```
+
+### Republicans
+
+Similarly, we first perform cross-validation to evaluate the classification error across different values of k.
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "CV error rates for different k's for republican data"}
+ntrain_rps <- round(nrow(rps) * 0.75)
+train_rps <- sample(1:nrow(rps), ntrain_rps)
+res_rps <- knnEval(rps[,1:51], rps[,52], train_rps, kfold = 10,
+                   knnvec = seq(1,25,1), legpos = "bottomright")
+```
+
+We now evaluate the classifier on the Republican test set and once again calculate the confusion matrix and accuracies.
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
+training_rps <- rps[train_rps,]
+testing_rps <- rps[-train_rps,]
+
+pred_knn_rps <- knn(training_rps[,1:51], testing_rps[,1:51], training_rps[,52], k=15)
+cm_rps <- table(testing_rps[, 52], pred_knn_rps)
+cm_rps
+
+length(which(pred_knn_rps == testing_rps[, 52])) / length(pred_knn_rps)
+diag(cm_rps) / rowSums(cm_rps)
+```
+
+We then do the same with normalized data:
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "CV error rates for different k's for normalized republican data"}
+nrps <- rps
+nrps[,1:51] <- scale(rps[,1:51])
+
+ntrain_nrps <- round(nrow(nrps) * 0.75)
+train_nrps <- sample(1:nrow(nrps), ntrain_nrps)
+res_nrps <- knnEval(nrps[,1:51], nrps[,52], train_nrps, kfold = 10,
+                    knnvec = seq(1,25,1), legpos = "bottomright")
+```
+
+We then use the optimal k:
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
+training_nrps <- nrps[train_nrps,]
+testing_nrps <- nrps[-train_nrps,]
+
+pred_knn_nrps <- knn(training_nrps[,1:51], testing_nrps[,1:51], training_nrps[,52], k=12)
+cm_nrps <- table(testing_nrps[, 52], pred_knn_nrps)
+cm_nrps
+
+length(which(pred_knn_nrps == testing_nrps[, 52])) / length(pred_knn_nrps)
+diag(cm_nrps) / rowSums(cm_nrps)
+```
+
+## Decision tree classifiers and random forests
+
+### Democrats
+
+First, we build a decision tree on the democrats training set and evaluate its accuracy on the test set:
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
+testlab_dem <- dem[-train_dem, ]$label
+
+tree_dem <- tree(label ~ ., data = dem[train_dem,])
+summary(tree_dem)
+preds_dem <- predict(tree_dem, newdata = dem[-train_dem,], type = "class")
+length(which(preds_dem == testlab_dem)) / length(preds_dem)
+```
+
+We visualize the decision tree:
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "Decision tree classifier for the democratic primary"}
+plot(tree_dem)
+text(tree_dem)
+```
+
+Next, we perform CV to determine the optimal tree size (pruning level):
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "Cross-validation deviance as a function of tree size for the democratic tree"}
+cv.results_dem <- cv.tree(tree_dem, FUN = prune.misclass)
+plot(cv.results_dem$size, cv.results_dem$dev, type = "b")
+```
+
+Based on the CV results, we prune the tree to 3 nodes:
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "Pruned decision tree (3 nodes) for the democratic primary"}
+pruned.tree_dem <- prune.misclass(tree_dem, best = 3)
+plot(pruned.tree_dem)
+text(pruned.tree_dem)
+summary(pruned.tree_dem)
+```
+
+Finally, we train a random forest classifier on the training set:
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "Class error ratesacross the number of trees in the democratic random forest"}
+rf_dem <- randomForest(label ~ ., dem[train_dem,])
+preds_rf_dem <- predict(rf_dem, newdata = testing_dem, type="response")
+length(which(preds_rf_dem == testlab_dem)) / length(preds_rf_dem)
+plot(rf_dem)
+table(testing_dem[,52], preds_rf_dem)
+```
+
+### Republicans
+
+First, we build a decision tree on the republicans training set and evaluate its accuracy on the test set:
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines'}
+testlab_rps <- rps[-train_rps, ]$label
+
+tree_rps <- tree(label ~ ., data = rps[train_rps,])
+summary(tree_rps)
+preds_rps <- predict(tree_rps, newdata = rps[-train_rps,], type = "class")
+length(which(preds_rps == testlab_rps)) / length(preds_rps)
+```
+
+We visualize the decision tree:
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "Decision tree classifier for the republican primary"}
+plot(tree_rps)
+text(tree_rps)
+```
+
+Next, we perform CV to determine the optimal tree size (pruning level):
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "Cross-validation deviance as a function of tree size for the republican tree"}
+cv.results_rps <- cv.tree(tree_rps, FUN = prune.misclass)
+plot(cv.results_rps$size, cv.results_rps$dev, type = "b")
+```
+
+Based on the CV results, we prune the tree to 8 nodes:
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "Pruned decision tree (8 nodes) for the republican primary"}
+pruned.tree_rps <- prune.misclass(tree_rps, best = 8)
+plot(pruned.tree_rps)
+text(pruned.tree_rps)
+summary(pruned.tree_rps)
+```
+
+Finally, we train a random forest classifier on the training set:
+
+```{r message=FALSE, warning=FALSE, attr.source='.numberLines', fig.cap = "Class error ratesacross the number of trees in the democratic random forest"}
+rf_rps <- randomForest(label ~ ., rps[train_rps,])
+preds_rf_rps <- predict(rf_rps, newdata = testing_rps, type="response")
+length(which(preds_rf_rps == testlab_rps)) / length(preds_rf_rps)
+plot(rf_rps)
+table(testing_rps[,52], preds_rf_rps)
+```
+
+# Results and discussion
+
+The informative features are given when making a decision tree, while what the most informative features are in the knn model is not visible. The k-nearest neighbour model uses all features equally.
+
+If the vote is already for the Democrat party, the features that are most informative for saying if the Democrat county vote is for Clinton or Sanders, are the percentage of black people in the county and the percentage of higher education, as seen in the pruned decision tree for the Democrat votes. With only these two features and 3 nodes this gives a misclassification error rate of only 0.25.
+
+For Bernie Sanders this means, according to the pruned tree, a black population percentage lower than 9.05% and a high school graduation percentage lower than 82.75%, or a black population percentage lower than 4.95%.
+
+For Donald Trump this means, according to the pruned tree, the Republican vote does not go to him if the Hispanic population percentage is higher than 6.85%, AND the Asian population percentage is lower than 0.85%, AND the area of the county is higher than 693.23 square miles. Then the vote is not for him, because that leaf node is for others.
+
+For the Republican decision tree the features that are most informative, for saying if a Republican county vote is for Trump or another candidate, are the percentage of Hispanic persons in the county, the percentage of Asian people, and the land area. With these features and 8 nodes we get a misclassification error rate of only 0.19.
+
+# Conclusion
+
+When working with a dataset like this, it is important to first visualize the data. You can then see that, for example, Clinton has received more votes in almost all counties, so the model will try to almost always predict Clinton. By visualizing the data, you can therefore make the decision to first normalize your data. This scales the data so that the ranges are the same.
+
+We think the best classifier to use is the random forest, because it performs better than a single decision tree and avoids overfitting. Even though there are 51 features, a pruned decision tree only needs a couple of features to make good predictions.
